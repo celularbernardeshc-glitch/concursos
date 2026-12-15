@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Concursos</title>
+<meta name="theme-color" content="#14313d">
+<style>
+:root {
+  --bg: #eef2f4; --card: #ffffff; --ink: #16222b; --muted: #55656f; --line: #d5dde2;
+  --uniao: #1d4e89; --bh: #8a2f6b; --mg: #8a5a00; --accent: #0b6e4f; --warn: #fff1cf;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #11181d; --card: #1a242b; --ink: #e8eef1; --muted: #9bacb6; --line: #2d3b44;
+    --uniao: #7fb2ee; --bh: #e69bcb; --mg: #e8b85a; --accent: #5fd0a5; --warn: #3b3215;
+  }
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+header { padding: 20px 16px 12px; max-width: 720px; margin: 0 auto; }
+h1 { margin: 0; font-size: 1.9rem; letter-spacing: -0.02em; }
+.sub { color: var(--muted); font-size: 0.9rem; margin-top: 2px; }
+main { max-width: 720px; margin: 0 auto; padding: 0 16px 48px; }
+.filtros { position: sticky; top: 0; background: var(--bg); padding: 8px 0 10px; z-index: 2; }
+input[type=search] { width: 100%; padding: 12px 14px; font: inherit; color: var(--ink); background: var(--card); border: 1px solid var(--line); border-radius: 10px; }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.chips button { font: inherit; font-size: 0.9rem; padding: 7px 13px; border-radius: 999px; border: 1px solid var(--line); background: var(--card); color: var(--ink); cursor: pointer; }
+.chips button[aria-pressed=true] { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.aviso { background: var(--warn); border-radius: 10px; padding: 10px 14px; font-size: 0.88rem; margin-bottom: 12px; }
+article { background: var(--card); border: 1px solid var(--line); border-left: 6px solid var(--cor, var(--line)); border-radius: 12px; padding: 14px 16px; margin-bottom: 12px; }
+article.e-uniao { --cor: var(--uniao); } article.e-bh { --cor: var(--bh); } article.e-mg { --cor: var(--mg); }
+.meta { font-size: 0.82rem; color: var(--muted); display: flex; flex-wrap: wrap; gap: 4px 12px; }
+.meta b { color: var(--cor); font-weight: 650; }
+.novo { color: var(--accent); font-weight: 650; }
+h2 { font-size: 1.02rem; line-height: 1.35; margin: 6px 0; }
+.trecho { margin: 0 0 10px; color: var(--muted); font-size: 0.92rem; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
+.trecho.aberto { -webkit-line-clamp: unset; }
+.acoes { display: flex; gap: 14px; align-items: center; }
+.acoes a { color: var(--accent); font-weight: 650; text-decoration: none; }
+.acoes button { font: inherit; font-size: 0.9rem; background: none; border: 0; color: var(--muted); padding: 4px 0; cursor: pointer; }
+.vazio { text-align: center; color: var(--muted); padding: 40px 0; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Concursos</h1>
+  <div class="sub" id="sub">Carregando…</div>
+</header>
+<main>
+  <div class="filtros">
+    <input type="search" id="q" placeholder="Buscar cargo, órgão ou cidade" aria-label="Buscar">
+    <div class="chips" id="esferas" role="group" aria-label="Esfera"></div>
+    <div class="chips" id="tipos" role="group" aria-label="Tipo de edital"></div>
+  </div>
+  <div id="avisos"></div>
+  <div id="lista"></div>
+</main>
+<script>
+const ESFERAS = ["Todas", "União", "Belo Horizonte", "Estado de MG"];
+const TIPOS = [["abertura", "Aberturas"], ["retificação", "Retificações"], ["andamento", "Andamento"], ["", "Todos"]];
+const slug = s => ({ "União": "uniao", "Belo Horizonte": "bh", "Estado de MG": "mg" }[s] || "");
+const estado = { esfera: "Todas", tipo: "abertura", q: "" };
+let dados = { itens: [], avisos: [] };
+const ultimaVisita = (() => { try { return localStorage.getItem("visita") || ""; } catch (e) { return ""; } })();
+
+function chips(id, opcoes, chave) {
+  const el = document.getElementById(id);
+  el.innerHTML = "";
+  opcoes.forEach(o => {
+    const [valor, rotulo] = Array.isArray(o) ? o : [o, o];
+    const b = document.createElement("button");
+    b.textContent = rotulo;
+    b.setAttribute("aria-pressed", String(estado[chave] === valor));
+    b.onclick = () => { estado[chave] = valor; chips(id, opcoes, chave); render(); };
+    el.appendChild(b);
+  });
+}
+
+function dataBR(iso) { const [a, m, d] = (iso || "").split("-"); return d ? `${d}/${m}/${a}` : iso; }
+
+function render() {
+  const lista = document.getElementById("lista");
+  const q = estado.q.toLowerCase();
+  const itens = dados.itens.filter(i =>
+    (estado.esfera === "Todas" || i.esfera === estado.esfera) &&
+    (!estado.tipo || i.tipo === estado.tipo) &&
+    (!q || (i.titulo + " " + i.trecho).toLowerCase().includes(q)));
+  lista.innerHTML = "";
+  if (!itens.length) {
+    const v = document.createElement("div");
+    v.className = "vazio";
+    v.textContent = "Nenhum edital com esses filtros. Troque o tipo para “Todos” ou limpe a busca.";
+    lista.appendChild(v);
+    return;
+  }
+  itens.forEach(i => {
+    const a = document.createElement("article");
+    a.className = "e-" + slug(i.esfera);
+    const meta = document.createElement("div");
+    meta.className = "meta";
+    const esf = document.createElement("b"); esf.textContent = i.esfera;
+    const dt = document.createElement("span"); dt.textContent = dataBR(i.data);
+    const tp = document.createElement("span"); tp.textContent = i.tipo;
+    meta.append(esf, dt, tp);
+    if (ultimaVisita && i.coletado > ultimaVisita) {
+      const n = document.createElement("span"); n.className = "novo"; n.textContent = "novo"; meta.append(n);
+    }
+    const h = document.createElement("h2"); h.textContent = i.titulo;
+    const t = document.createElement("p"); t.className = "trecho"; t.textContent = i.trecho;
+    const ac = document.createElement("div"); ac.className = "acoes";
+    const link = document.createElement("a"); link.href = i.url; link.target = "_blank"; link.rel = "noopener"; link.textContent = "Abrir edital";
+    const mais = document.createElement("button"); mais.textContent = "Ler mais";
+    mais.onclick = () => { const ab = t.classList.toggle("aberto"); mais.textContent = ab ? "Ler menos" : "Ler mais"; };
+    ac.append(link, mais);
+    a.append(meta, h, t, ac);
+    lista.appendChild(a);
+  });
+}
+
+async function carregar() {
+  try {
+    const r = await fetch("data.json?v=" + Date.now());
+    if (!r.ok) throw new Error(r.status);
+    dados = await r.json();
+    const quando = dados.atualizado ? new Date(dados.atualizado).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" }) : "—";
+    document.getElementById("sub").textContent = `Atualizado em ${quando} · ${dados.itens.length} editais`;
+    const av = document.getElementById("avisos");
+    (dados.avisos || []).forEach(m => { const d = document.createElement("div"); d.className = "aviso"; d.textContent = "Fonte com problema: " + m; av.appendChild(d); });
+  } catch (e) {
+    document.getElementById("sub").textContent = "Ainda não há dados. Rode a automação no GitHub (aba Actions).";
+  }
+  render();
+  try { localStorage.setItem("visita", new Date().toISOString().slice(0, 10)); } catch (e) {}
+}
+
+document.getElementById("q").addEventListener("input", e => { estado.q = e.target.value; render(); });
+chips("esferas", ESFERAS, "esfera");
+chips("tipos", TIPOS, "tipo");
+carregar();
+</script>
+</body>
+</html>
